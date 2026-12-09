@@ -1,0 +1,43 @@
+# Night Shift SOC lab: real Splunk + the game/grader.
+#   docker compose up -d        then open http://localhost:7600 (game)
+#                                and http://localhost:8000 (Splunk, admin / NightShift2026!)
+# Ports are bound to 127.0.0.1 only: the lab is never exposed to your network.
+# Port clash (e.g. you already run Splunk on 8000)? Create a .env file with SPLUNK_WEB_PORT=18000
+name: night-shift-soc
+
+services:
+  splunk:
+    image: splunk/splunk:${SPLUNK_IMAGE_TAG:-10.6.2}
+    platform: linux/amd64
+    hostname: nss-splunk
+    environment:
+      SPLUNK_START_ARGS: --accept-license
+      SPLUNK_GENERAL_TERMS: --accept-sgt-current-at-splunk-com
+      SPLUNK_PASSWORD: ${SPLUNK_PASSWORD:-NightShift2026!}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${SPLUNK_WEB_PORT:-8000}:8000"
+      # The REST API (8089) stays inside the Docker network; only the grader uses it.
+    volumes:
+      - ./lab/splunk-app/nightshift:/opt/splunk/etc/apps/nightshift
+      - ./lab/datasets:/nightshift-data:ro
+      - splunk-etc:/opt/splunk/etc
+      - splunk-var:/opt/splunk/var
+    restart: unless-stopped
+
+  nightshift:
+    build: .
+    environment:
+      SPLUNK_URL: https://splunk:8089
+      SPLUNK_USER: admin
+      SPLUNK_WEB_URL: http://localhost:${SPLUNK_WEB_PORT:-8000}
+      SPLUNK_PASSWORD: ${SPLUNK_PASSWORD:-NightShift2026!}
+    ports:
+      - "127.0.0.1:${GAME_PORT:-7600}:7600"
+    depends_on:
+      - splunk
+    restart: unless-stopped
+
+volumes:
+  splunk-etc:
+  splunk-var:

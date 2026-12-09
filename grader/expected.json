@@ -1,0 +1,9 @@
+{
+  "generatedFor": "2026-03-02..2026-03-08",
+  "indexes": {
+    "wineventlog": 4686,
+    "sysmon": 4030,
+    "network": 13291,
+    "proxy": 6069
+  }
+}

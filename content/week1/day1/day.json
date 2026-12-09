@@ -1,0 +1,190 @@
+{
+  "id": "w1d1",
+  "day": 1,
+  "title": "Clock In",
+  "subtitle": "How a SOC works, the alert lifecycle, and your first Splunk searches",
+  "lesson": "lesson.md",
+  "intro": {
+    "npc": "dana",
+    "lines": [
+      "You must be the new trainee. Dana Whitlock, I run this SOC.",
+      "Night shift is quiet until it isn't. Before anything else: get your console working and make sure the data is flowing.",
+      "Then there's an alert about the print service account that's been nagging the queue since this morning. Take it. Raf will check your work.",
+      "SOP binder's on your desk. Read Day 1 before you touch a ticket."
+    ]
+  },
+  "tickets": [
+    {
+      "id": "NSS-1001",
+      "title": "Get your console working",
+      "kind": "task",
+      "priority": "P4",
+      "slaMinutes": 120,
+      "from": "Dana Whitlock (SOC Manager)",
+      "brief": "Bring the lab up and confirm Splunk has ingested the week of Halcyon telemetry.\n\n1. Follow **Lab Setup** in the SOP binder (`docker compose up -d`).\n2. Log in to Splunk (link below, normally http://localhost:8000) as `admin` / `NightShift2026!`.\n3. Run the lab check below until every index is green (first ingestion takes 1-3 minutes).\n4. Answer the questions **using Splunk searches**, not guesses. Time range: **All time**.",
+      "labCheck": {
+        "id": "lab-ready",
+        "title": "Lab health: Splunk reachable and all four indexes fully ingested",
+        "points": 20
+      },
+      "questions": [
+        {
+          "id": "q1",
+          "q": "How many events are in `index=wineventlog` (All time)?",
+          "answer": "d1.win_events",
+          "mode": "number",
+          "placeholder": "a number",
+          "points": 10,
+          "hints": ["Search `index=wineventlog` with the time picker on All time and read the event count.", "Or: `index=wineventlog | stats count`"]
+        },
+        {
+          "id": "q2",
+          "q": "How many distinct hosts send Sysmon data?",
+          "answer": "d1.sysmon_hosts",
+          "mode": "number",
+          "placeholder": "a number",
+          "points": 10,
+          "hints": ["`dc()` counts distinct values.", "`index=sysmon | stats dc(host)`"]
+        },
+        {
+          "id": "q3",
+          "q": "`index=network` holds two sourcetypes. One is `nss:firewall`. What is the other?",
+          "answer": "d1.network_other_sourcetype",
+          "mode": "text",
+          "placeholder": "nss:...",
+          "points": 10,
+          "hints": ["Click the `sourcetype` field in the fields sidebar.", "`index=network | stats count by sourcetype`"]
+        }
+      ]
+    },
+    {
+      "id": "NSS-1002",
+      "title": "Repeated failed logons: svc_print",
+      "kind": "alert",
+      "priority": "P3",
+      "slaMinutes": 60,
+      "from": "Splunk alert",
+      "alert": {
+        "rule": "AUTH - Excessive Failed Logons for Single Account",
+        "severity": "Medium",
+        "time": "2026-03-02 09:55 UTC",
+        "host": "DC01",
+        "summary": "Account svc_print had 10 or more failed logons within 60 minutes. The rule has fired again every hour since 09:55.",
+        "fields": {
+          "TargetUserName": "svc_print",
+          "EventCode": "4625",
+          "count (60m)": "12"
+        }
+      },
+      "brief": "Service accounts failing to log in can mean someone is guessing their password, or that something is still using an old one. Find out which.\n\nStart wide, then narrow:\n```spl\nindex=wineventlog TargetUserName=svc_print\n| stats count by EventCode\n```\nThen look at **where** the failures come from and **what happened to this account right before** they began. The `nss_assets` and `nss_identities` lookups tell you who owns what.",
+      "questions": [
+        {
+          "id": "q1",
+          "q": "Which host are the failed logons coming from? (short hostname)",
+          "answer": "s1.source_host",
+          "mode": "text",
+          "placeholder": "HOSTNAME",
+          "points": 10,
+          "hints": ["Look at the `IpAddress` and `WorkstationName` fields of the 4625 events.", "Match the IP in `| inputlookup nss_assets`."]
+        },
+        {
+          "id": "q2",
+          "q": "What `SubStatus` code do the failures carry?",
+          "answer": "s1.substatus",
+          "mode": "text",
+          "placeholder": "0xC000....",
+          "points": 10,
+          "hints": ["`| stats count by SubStatus`", "Check the Windows Events reference in the binder for what it means."]
+        },
+        {
+          "id": "q3",
+          "q": "Shortly before the failures started, someone reset svc_print's password. Which account did it?",
+          "answer": "s1.reset_by",
+          "mode": "text",
+          "placeholder": "user",
+          "points": 15,
+          "hints": ["Sort the account's events by time: `index=wineventlog TargetUserName=svc_print | sort _time | table _time EventCode SubjectUserName`", "The actor in account-management events is in `SubjectUserName`."]
+        },
+        {
+          "id": "q4",
+          "q": "What Event ID records that password reset?",
+          "answer": "s1.reset_eventcode",
+          "mode": "number",
+          "placeholder": "4xxx",
+          "points": 5,
+          "hints": ["It's the earliest event for this account in the data."]
+        },
+        {
+          "id": "q5",
+          "q": "How many times was svc_print locked out on 2 March 2026 (UTC)?",
+          "answer": "s1.lockouts_day0",
+          "mode": "number",
+          "placeholder": "a number",
+          "points": 10,
+          "hints": ["Account lockouts are Event ID 4740.", "Set the time picker to 2 March only, or add `earliest=\"03/02/2026:00:00:00\" latest=\"03/03/2026:00:00:00\"`"]
+        }
+      ],
+      "resolve": {
+        "classification": "BTP",
+        "severity": "Low",
+        "escalate": false,
+        "notesMustMention": ["PRN-SRV01|10.10.2.30", "j.okafor|password reset|4724"],
+        "explanation": "**Benign True Positive.** The rule worked: svc_print really is failing to authenticate, over and over. But the cause is operational, not an attack. j.okafor reset the service account's password at 08:58 (Event 4724), and the print server PRN-SRV01 kept using the old one, so every retry fails with `0xC000006A` (wrong password) and the account locks out repeatedly.\n\n**Good recommendation:** ask IT (j.okafor) to update the stored credential on PRN-SRV01, and confirm the failures stop. Until then, suppress this specific host+account combination so it doesn't drown real alerts. Don't disable the rule.\n\n**Why not False Positive?** Nothing was wrong with the rule. The context is what makes it OK."
+      }
+    }
+  ],
+  "quiz": {
+    "minutes": 8,
+    "passPct": 70,
+    "questions": [
+      {
+        "q": "A detection for 'new local admin account' fires. IT created the account under approved change CHG-1180. Best classification?",
+        "options": ["True Positive", "Benign True Positive", "False Positive", "False Negative"],
+        "answer": 1,
+        "explain": "The rule correctly detected real activity; it's authorized, so it's benign."
+      },
+      {
+        "q": "Ransomware encrypts the file server so nobody can open their files. Which CIA property is hit most directly?",
+        "options": ["Confidentiality", "Integrity", "Availability", "Authentication"],
+        "answer": 2,
+        "explain": "Users can't access their data: availability. (Modern ransomware often also steals data, which hits confidentiality too.)"
+      },
+      {
+        "q": "Which Halcyon index would you search for process creation on a workstation?",
+        "options": ["wineventlog", "sysmon", "network", "proxy"],
+        "answer": 1,
+        "explain": "Sysmon Event ID 1 records process creation on endpoints."
+      },
+      {
+        "q": "An attacker was in the network for a week and no alert fired. This is a...",
+        "options": ["False Positive", "True Negative", "False Negative", "Benign True Positive"],
+        "answer": 2,
+        "explain": "Malicious activity without an alert is a false negative. Hunting exists to find them."
+      },
+      {
+        "q": "Your search returns zero results but you're sure the data exists. What's the FIRST thing to check?",
+        "options": ["Restart Splunk", "The time range picker", "Re-ingest the data", "Your password"],
+        "answer": 1,
+        "explain": "The default time range is often 'Last 24 hours'. The lab data is from March 2026."
+      },
+      {
+        "q": "What does `| stats dc(host)` return?",
+        "options": ["The number of events per host", "The number of distinct hosts", "The first host", "A list of all hosts"],
+        "answer": 1,
+        "explain": "dc = distinct count."
+      },
+      {
+        "q": "Who typically triages the alert queue and escalates confirmed incidents with notes?",
+        "options": ["L1 analyst", "L3 threat hunter", "SOC manager", "Detection engineer"],
+        "answer": 0,
+        "explain": "Triage and well-documented escalation is the core L1 job."
+      },
+      {
+        "q": "In this SOC, when does the SLA clock on a ticket start?",
+        "options": ["When the event happened", "When you assign the ticket to yourself", "When you resolve it", "At shift start"],
+        "answer": 1,
+        "explain": "We measure your time-to-triage from assignment. Real SOCs often also track time from alert creation."
+      }
+    ]
+  }
+}

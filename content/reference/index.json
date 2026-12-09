@@ -1,0 +1,9 @@
+[
+  { "id": "lab-setup", "title": "Lab Setup", "file": "lab-setup.md" },
+  { "id": "windows-events", "title": "Windows Security Events", "file": "windows-events.md" },
+  { "id": "sysmon", "title": "Sysmon Event IDs", "file": "sysmon.md" },
+  { "id": "spl", "title": "SPL Cheat Sheet", "file": "spl.md" },
+  { "id": "change-calendar", "title": "Change Calendar", "file": "change-calendar.md" },
+  { "id": "severity", "title": "Severity & Escalation", "file": "severity.md" },
+  { "id": "halcyon", "title": "Halcyon Network & People", "file": "halcyon.md" }
+]

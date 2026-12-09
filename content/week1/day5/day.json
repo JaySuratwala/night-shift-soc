@@ -1,0 +1,135 @@
+{
+  "id": "w1d5",
+  "day": 5,
+  "title": "Follow the Wire",
+  "subtitle": "Firewall, DNS and proxy logs; beaconing, DNS tunnelling, scanning",
+  "lesson": "lesson.md",
+  "intro": {
+    "npc": "theo",
+    "lines": [
+      "Theo Brandt, threat intel. Remember the C2 IP from FIN-WS07 on Thursday? 203.0.113.140?",
+      "Something else on our network is talking to it. Every minute. All day.",
+      "Endpoints lie, networks don't. Find the host, then find the process."
+    ]
+  },
+  "tickets": [
+    {
+      "id": "NSS-1401",
+      "title": "Regular outbound connections to known C2",
+      "kind": "alert",
+      "priority": "P1",
+      "slaMinutes": 30,
+      "from": "Threat Intel (Theo Brandt)",
+      "alert": {
+        "rule": "INTEL - Connection to Known C2 Indicator",
+        "severity": "High",
+        "time": "2026-03-06 07:00 UTC",
+        "host": "fw01",
+        "summary": "Traffic to 203.0.113.140 (IOC from NSS-1201) from a host other than FIN-WS07.",
+        "fields": { "dst": "203.0.113.140", "dpt": "443" }
+      },
+      "brief": "Find which host is beaconing, measure the beacon, and identify the process. Then build a **generic** beacon hunt (don't hard-code the IP) and save it.",
+      "questions": [
+        { "id": "q1", "q": "Which host (name) is beaconing to 203.0.113.140 on 6 March?", "answer": "s7.host", "mode": "text", "placeholder": "HOST", "points": 10,
+          "hints": ["`index=network sourcetype=nss:firewall dst=203.0.113.140 | stats count by src`, then look up the IP in nss_assets."] },
+        { "id": "q2", "q": "Beacon interval in seconds (rounded)?", "answer": "s7.interval", "mode": "number", "placeholder": "seconds", "points": 15,
+          "hints": ["`| sort 0 _time | streamstats current=f last(_time) as prev | eval gap=_time-prev | stats avg(gap)`"] },
+        { "id": "q3", "q": "How many connections did that host make to the C2 IP in total?", "answer": "s7.connections", "mode": "number", "placeholder": "a number", "points": 10 },
+        { "id": "q4", "q": "Which domain name resolves to the C2 IP in our DNS logs?", "answer": "s7.domain", "mode": "text", "placeholder": "domain", "points": 10,
+          "hints": ["`index=network sourcetype=nss:dns answer=203.0.113.140 | stats count by query src_ip`"] },
+        { "id": "q5", "q": "Which process on the host is making the connections? (executable name)", "answer": "s7.process", "mode": "text", "placeholder": "name.exe", "points": 15,
+          "hints": ["Sysmon EID 3 on that host with DestinationIp=203.0.113.140."] }
+      ],
+      "labCheck": {
+        "id": "d5-beacon-hunt",
+        "title": "Saved report: NSS - Beacon Hunt",
+        "instructions": "Build a **generic** beacon hunt over firewall logs: external destinations only, connection count and timing regularity per src/dst pair, filtered to machine-like patterns, sorted so the strongest candidate is on top. Save as Report `NSS - Beacon Hunt`. It must put the beaconing host first and return at most 50 rows. Start from the search in today's lesson.",
+        "points": 25
+      },
+      "resolve": {
+        "classification": "TP",
+        "severity": ["High", "Critical"],
+        "escalate": true,
+        "notesMustMention": ["OPS-WS12|10.20.2.62", "203.0.113.140|cdn-sync", "devsync.exe"],
+        "explanation": "**True Positive: second implant, same C2.** OPS-WS12 (t.larsen) ran `C:\\ProgramData\\Microsoft\\DeviceSync\\devsync.exe`, which beaconed to `cdn-sync.example` / `203.0.113.140:443` every 60 s (±3 s jitter) from 07:00 to 16:00: 540 small, near-identical connections. Same infrastructure as the FIN-WS07 maldoc, so this is **one campaign** across at least two hosts. **T1071.001, T1573.**\n\nEscalate to IR. Recommend: isolate OPS-WS12, block the domain and IP at DNS and firewall, hunt every host for `devsync.exe` and the Thursday hash, and work out how this host was infected (no maldoc seen here, so look for another vector)."
+      }
+    },
+    {
+      "id": "NSS-1402",
+      "title": "High volume of unusual DNS queries",
+      "kind": "alert",
+      "priority": "P2",
+      "slaMinutes": 45,
+      "from": "Splunk alert",
+      "alert": {
+        "rule": "DNS - High Volume of Unique Subdomains",
+        "severity": "Medium",
+        "time": "2026-03-06 20:25 UTC",
+        "host": "DC01",
+        "summary": "One client queried more than 100 unique subdomains of a single domain in 15 minutes.",
+        "fields": { "sourcetype": "nss:dns" }
+      },
+      "brief": "Characterize the queries: which host, which domain, what record type, how many. Then decide what it looks like.",
+      "questions": [
+        { "id": "q1", "q": "Which host made the queries? (name)", "answer": "s8.host", "mode": "text", "placeholder": "HOST", "points": 10 },
+        { "id": "q2", "q": "What record type was queried?", "answer": "s8.qtype", "mode": "text", "placeholder": "e.g. A", "points": 10 },
+        { "id": "q3", "q": "What parent domain (last two labels) do the queries end in?", "answer": "s8.domain", "mode": "text", "placeholder": "something.tld", "points": 10 },
+        { "id": "q4", "q": "How many such queries were made?", "answer": "s8.queries", "mode": "number", "placeholder": "a number", "points": 10 },
+        { "id": "q5", "q": "Most likely explanation?", "options": ["CDN load balancing", "DNS tunnelling / data exfiltration over DNS", "A user typing domains by hand", "Windows Update"], "answer": 1, "points": 10 }
+      ],
+      "resolve": {
+        "classification": "TP",
+        "severity": ["High", "Critical"],
+        "escalate": true,
+        "notesMustMention": ["HR-WS03|10.20.3.33", "cloudmetrics.example", "TXT"],
+        "explanation": "**True Positive: likely DNS exfiltration.** HR-WS03 (s.haddad, **Payroll**) sent ~380 TXT queries in 15 minutes, each with a 48-hex-character label and a sequence number, under `d.cloudmetrics.example`. That's data being chunked out through DNS (**T1071.004 / T1048**), at 8 pm on a Friday, from a payroll machine.\n\nEscalate. Recommend: isolate HR-WS03, sinkhole/block `cloudmetrics.example`, check what the host was doing just before (Sysmon), and alert Data Protection: payroll data may have left."
+      }
+    },
+    {
+      "id": "NSS-1403",
+      "title": "Internal port scan detected",
+      "kind": "alert",
+      "priority": "P2",
+      "slaMinutes": 45,
+      "from": "Splunk alert",
+      "alert": {
+        "rule": "NETWORK - Internal Host Scanning Many Ports",
+        "severity": "High",
+        "time": "2026-03-07 02:05 UTC",
+        "host": "fw01",
+        "summary": "An internal source connected to more than 10 distinct ports on more than 10 hosts in 10 minutes.",
+        "fields": { "sourcetype": "nss:firewall" }
+      },
+      "brief": "Internal scanning is a lateral-movement precursor, or someone's job. Identify the source and check context before you wake anyone up at 2 am.",
+      "questions": [
+        { "id": "q1", "q": "Scanner source IP?", "answer": "s9.scanner_ip", "mode": "ip", "placeholder": "x.x.x.x", "points": 10 },
+        { "id": "q2", "q": "How many distinct destination ports were probed?", "answer": "s9.distinct_ports", "mode": "number", "placeholder": "a number", "points": 10 },
+        { "id": "q3", "q": "Hostname of the source?", "answer": "s9.host", "mode": "text", "placeholder": "HOST", "points": 10 },
+        { "id": "q4", "q": "Who owns that asset (nss_assets owner)?", "answer": "s9.owner", "mode": "text", "placeholder": "user", "points": 10 }
+      ],
+      "resolve": {
+        "classification": "BTP",
+        "severity": "Low",
+        "escalate": false,
+        "notesMustMention": ["VULN-SCAN01|10.10.5.50", "authorized|scheduled|weekly"],
+        "explanation": "**Benign True Positive.** Source is **VULN-SCAN01**, owned by the SOC manager, documented as the *authorized weekly scan, Saturday 02:00 UTC*. Timing, host and owner all match.\n\nRecommend suppressing this rule for VULN-SCAN01 **during its scan window only**. If the scanner ever scans at another time, or another host scans like this, you still want the alert."
+      }
+    }
+  ],
+  "quiz": {
+    "minutes": 10,
+    "passPct": 70,
+    "questions": [
+      { "q": "Which is NOT an RFC1918 private range?", "options": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "203.0.113.0/24"], "answer": 3 },
+      { "q": "Port 445 is...", "options": ["RDP", "SMB", "LDAP", "WinRM"], "answer": 1 },
+      { "q": "Port 3389 is...", "options": ["RDP", "MySQL", "SSH", "Kerberos"], "answer": 0 },
+      { "q": "A strong beaconing indicator is...", "options": ["Large random transfers", "Very regular intervals with small, similar request sizes", "Traffic only to Microsoft", "Lots of NXDOMAIN to internal names"], "answer": 1 },
+      { "q": "Why does web traffic in Halcyon's firewall log show 10.10.0.5 as the source?", "options": ["It's the attacker", "It's the proxy: workstations browse through it", "It's a DNS server", "Logging bug"], "answer": 1 },
+      { "q": "Long random subdomains + TXT queries + one parent domain + one host suggests...", "options": ["DNS tunnelling", "Normal CDN", "DHCP", "Kerberos"], "answer": 0 },
+      { "q": "Many NXDOMAIN responses for random-looking domains from one host suggests...", "options": ["A DGA-based malware", "A user's typos", "DNS server down", "Windows Update"], "answer": 0 },
+      { "q": "The defanged form of http://evil.example/x is...", "options": ["http://evil.example/x", "hxxp://evil[.]example/x", "http//evil example x", "evil.example"], "answer": 1 },
+      { "q": "Which Sysmon event tells you WHICH PROCESS made a network connection?", "options": ["1", "3", "11", "22"], "answer": 1 },
+      { "q": "Best way to tune an alert that fires on the authorized vulnerability scanner?", "options": ["Disable it", "Exclude the scanner host only during its approved window", "Exclude all 10.10.0.0/16", "Raise the threshold to 10,000 ports"], "answer": 1 }
+    ]
+  }
+}

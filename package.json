@@ -1,0 +1,15 @@
+{
+  "name": "night-shift-soc",
+  "private": true,
+  "description": "Free SOC analyst training game with a real Splunk lab",
+  "license": "MIT",
+  "scripts": {
+    "lab:up": "docker compose up -d --build",
+    "lab:down": "docker compose stop",
+    "gen": "node tools/generate-datasets.mjs && node tools/build-answers.mjs",
+    "answers": "node tools/build-answers.mjs",
+    "dev": "npm --prefix game run dev",
+    "build": "npm --prefix game run build",
+    "verify": "docker compose cp tools/verify-lab.mjs nightshift:/app/verify-lab.mjs && docker compose cp tools/verify-checks.mjs nightshift:/app/verify-checks.mjs && docker compose cp tools/.answer-key.json nightshift:/app/answer-key.json && docker compose exec nightshift node verify-lab.mjs && docker compose exec nightshift node verify-checks.mjs"
+  }
+}

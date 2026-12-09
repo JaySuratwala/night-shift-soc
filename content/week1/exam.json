@@ -1,0 +1,38 @@
+{
+  "id": "w1exam",
+  "title": "Solo Shift: Week 1 Assessment",
+  "minutes": 90,
+  "passPct": 70,
+  "promotesTo": "SOC Analyst I",
+  "rules": [
+    "90 minutes, starting when you press Begin. The timer keeps running if you close the game.",
+    "No hints. Use Splunk, the SOP binder, CyberChef and ATT&CK: everything a real analyst has.",
+    "Answers are graded when you submit, or automatically when time runs out.",
+    "Pass mark 70%. You can retake after a 12-hour cool-down; your best score counts."
+  ],
+  "briefing": "**Sunday 8 March 2026, 10:15 UTC.** You're alone on shift. Dana's phone is off.\n\nAn HR Business Partner, **k.osei**, emails the SOC mailbox: *\"I got an email this morning saying my HR portal password expired. I entered it but the page just went blank. Is that okay?\"*\n\nIt is not okay. Investigate everything that followed, in order, across all indexes. The whole story happened on **8 March 2026 (UTC)**.",
+  "questions": [
+    { "id": "e1", "section": "Initial access", "q": "What domain did k.osei enter their password into?", "answer": "exam.phish_domain", "mode": "text", "placeholder": "domain", "points": 6 },
+    { "id": "e2", "section": "Initial access", "q": "What IP address used k.osei's account from the internet?", "answer": "exam.attacker_ip", "mode": "ip", "placeholder": "x.x.x.x", "points": 6 },
+    { "id": "e3", "section": "Initial access", "q": "Which LogonType confirms the attacker got an interactive remote session?", "answer": "exam.logon_type", "mode": "number", "placeholder": "number", "points": 4 },
+    { "id": "e4", "section": "Initial access", "q": "Which ATT&CK technique best describes logging in with the phished password?", "options": ["T1110.001 Brute Force", "T1078 Valid Accounts", "T1566.001 Spearphishing Attachment", "T1059.001 PowerShell"], "answer": 1, "points": 5 },
+    { "id": "e5", "section": "Lateral movement", "q": "To which server did the attacker move next? (short hostname)", "answer": "exam.lateral_host", "mode": "text", "placeholder": "HOST", "points": 6 },
+    { "id": "e6", "section": "Lateral movement", "q": "What service name was installed on that server as a result?", "answer": "exam.service_name", "mode": "text", "placeholder": "service name", "points": 6 },
+    { "id": "e7", "section": "Lateral movement", "q": "Which tool did the attacker use to move laterally?", "options": ["RDP", "PsExec", "WinRM", "WMI"], "answer": 1, "points": 4 },
+    { "id": "e8", "section": "Collection", "q": "Full path of the archive the attacker created?", "answer": "exam.archive", "mode": "path", "placeholder": "C:\\...", "points": 7 },
+    { "id": "e9", "section": "Collection", "q": "What password protects the archive? (exact, case-sensitive)", "answer": "exam.archive_password", "mode": "exact", "placeholder": "password", "points": 7 },
+    { "id": "e10", "section": "Exfiltration", "q": "Which executable uploaded the data?", "answer": "exam.exfil_tool", "mode": "text", "placeholder": "name.exe", "points": 6 },
+    { "id": "e11", "section": "Exfiltration", "q": "To which IP was the data sent?", "answer": "exam.exfil_ip", "mode": "ip", "placeholder": "x.x.x.x", "points": 6 },
+    { "id": "e12", "section": "Exfiltration", "q": "Total bytes sent to that IP according to the firewall (sum of bytes_out)?", "answer": "exam.exfil_bytes", "mode": "number", "placeholder": "bytes", "points": 7 },
+    { "id": "e13", "section": "Persistence", "q": "What account did the attacker create for persistence?", "answer": "exam.new_account", "mode": "text", "placeholder": "account", "points": 6 },
+    { "id": "e14", "section": "Persistence", "q": "Which group was it added to?", "answer": "exam.new_group", "mode": "text", "placeholder": "group", "points": 6 },
+    { "id": "e15", "section": "Response", "q": "Severity of this incident per the Halcyon matrix?", "options": ["Low", "Medium", "High", "Critical"], "answer": 3, "points": 4 },
+    { "id": "e16", "section": "Response", "q": "Which set of FIRST containment actions is best?", "options": [
+        "Wait for Monday and email Dana",
+        "Disable k.osei and svc_backup2, isolate JMP-01 and FS01, block 203.0.113.200 and 198.51.100.200, close inbound RDP",
+        "Reimage every workstation in the company",
+        "Only reset k.osei's password"
+      ], "answer": 1, "points": 8 },
+    { "id": "e17", "section": "Response", "q": "Which data was most likely stolen?", "options": ["HR records from HR-WS01", "The Finance department share on FS01", "Domain controller backups", "Nothing, the transfer was blocked"], "answer": 1, "points": 6 }
+  ]
+}

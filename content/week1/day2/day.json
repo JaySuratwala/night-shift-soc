@@ -1,0 +1,147 @@
+{
+  "id": "w1d2",
+  "day": 2,
+  "title": "Who Logged In?",
+  "subtitle": "Windows Security events, logon types, status codes, brute force vs. spray",
+  "lesson": "lesson.md",
+  "intro": {
+    "npc": "raf",
+    "lines": [
+      "Raf. Senior analyst, and your mentor this week. Nice work on svc_print, by the way. Most trainees call that a false positive.",
+      "Tonight's queue has a P1. Someone hammered JMP-01 over RDP from the internet. Work out if they got in.",
+      "Tip: failed logons are noise. The success that comes after them is the story."
+    ]
+  },
+  "tickets": [
+    {
+      "id": "NSS-1101",
+      "title": "RDP brute force against JMP-01",
+      "kind": "alert",
+      "priority": "P1",
+      "slaMinutes": 30,
+      "from": "Splunk alert",
+      "alert": {
+        "rule": "AUTH - Brute Force from External Source",
+        "severity": "High",
+        "time": "2026-03-03 01:20 UTC",
+        "host": "JMP-01",
+        "summary": "More than 100 failed logons from a single external IP against JMP-01 in 15 minutes.",
+        "fields": { "EventCode": "4625", "dest": "JMP-01", "src_category": "external" }
+      },
+      "brief": "JMP-01 is the RDP jump server vendors use. It's reachable from the internet. Find the source, measure the attack, and above all **determine whether it succeeded**. If it did, find out what the attacker did first.\n\nWork it like an L1 handing over to IR: every answer below is a fact your escalation must contain.",
+      "questions": [
+        { "id": "q1", "q": "What is the attacking IP address?", "answer": "s2.attacker_ip", "mode": "ip", "placeholder": "x.x.x.x", "points": 10,
+          "hints": ["`index=wineventlog EventCode=4625 host=JMP-01 | stats count by IpAddress`"] },
+        { "id": "q2", "q": "How many failed logons did that IP generate in total?", "answer": "s2.failed_count", "mode": "number", "placeholder": "a number", "points": 10,
+          "hints": ["Filter on the IP and EventCode=4625, then count."] },
+        { "id": "q3", "q": "Which account did the attacker successfully log on with?", "answer": "s2.compromised_user", "mode": "text", "placeholder": "user", "points": 15,
+          "hints": ["Now search EventCode=4624 from the same IP.", "`index=wineventlog EventCode=4624 IpAddress=<attacker> | table _time TargetUserName LogonType`"] },
+        { "id": "q4", "q": "What LogonType shows the attacker got a full RDP session?", "answer": "s2.success_logon_type", "mode": "number", "placeholder": "a number", "points": 5,
+          "hints": ["There are two 4624s from that IP. Which type is RemoteInteractive?"] },
+        { "id": "q5", "q": "At what time (UTC, HH:MM:SS) did that RDP session start?", "answer": "s2.success_time", "mode": "time", "placeholder": "HH:MM:SS", "points": 10,
+          "hints": ["`| table _time` shows the timestamp. Make sure Splunk shows UTC (lab default)."] },
+        { "id": "q6", "q": "JMP-01 also runs Sysmon. What was the very first command the attacker ran after logging in? (full command line)", "answer": "s2.first_recon_cmd", "mode": "text", "placeholder": "command line", "points": 15,
+          "hints": ["Sysmon Event ID 1 = process creation. Filter on host=JMP-01 and the compromised user.", "`index=sysmon host=JMP-01 EventID=1 User=*a.ferreira | sort _time | table _time CommandLine`"] }
+      ],
+      "labCheck": {
+        "id": "d2-external-failures",
+        "title": "Saved report: NSS - External Logon Failures",
+        "instructions": "Write a search that counts **failed logons (4625) from non-internal source IPs**, by source IP, sorted descending. Save it as a **Report** named exactly `NSS - External Logon Failures`. The grader checks that the top source is right and that internal noise (like svc_print's print server) is excluded.",
+        "points": 25
+      },
+      "resolve": {
+        "classification": "TP",
+        "severity": ["High", "Critical"],
+        "escalate": true,
+        "notesMustMention": ["203.0.113.77", "a.ferreira", "JMP-01"],
+        "explanation": "**True Positive: successful compromise.** 347 failed guesses (first `administrator` and `admin`, then `a.ferreira`) ended in a successful RDP logon as **a.ferreira** at 01:32:17 UTC. The attacker immediately ran discovery: `whoami /all`, `net user /domain`, `net group \"Domain Admins\" /domain`, `nltest /dclist`. That's **MITRE T1110.001 (Brute Force: Password Guessing)** followed by **Discovery (T1087, T1482)**.\n\n**Escalate to IR now (P1).** Recommend: disable/reset `a.ferreira` and revoke sessions, block `203.0.113.77` at the firewall, check JMP-01 for persistence, and fix the root cause. RDP should never be exposed to the internet; put it behind VPN + MFA."
+      }
+    },
+    {
+      "id": "NSS-1102",
+      "title": "Many accounts failing from one source",
+      "kind": "alert",
+      "priority": "P2",
+      "slaMinutes": 45,
+      "from": "Splunk alert",
+      "alert": {
+        "rule": "AUTH - Multiple Accounts Failing from Single Source",
+        "severity": "Medium",
+        "time": "2026-03-04 14:10 UTC",
+        "host": "JMP-01",
+        "summary": "One source IP failed authentication for more than 20 distinct accounts in 10 minutes.",
+        "fields": { "EventCode": "4625", "dc(TargetUserName)": ">20" }
+      },
+      "brief": "Different shape from yesterday: many accounts, few attempts each. Characterize it, and check whether **any** attempt succeeded.",
+      "questions": [
+        { "id": "q1", "q": "Source IP of the activity?", "answer": "s3.attacker_ip", "mode": "ip", "placeholder": "x.x.x.x", "points": 10,
+          "hints": ["`index=wineventlog EventCode=4625 | stats dc(TargetUserName) as users count by IpAddress | sort - users`"] },
+        { "id": "q2", "q": "How many distinct usernames were tried?", "answer": "s3.distinct_users", "mode": "number", "placeholder": "a number", "points": 10,
+          "hints": ["`dc(TargetUserName)` for that IP."] },
+        { "id": "q3", "q": "How many of those usernames don't exist in the domain?", "answer": "s3.nonexistent_users", "mode": "number", "placeholder": "a number", "points": 15,
+          "hints": ["Which SubStatus means 'no such user'? Check the Windows Events reference.", "`... | stats dc(TargetUserName) by SubStatus`"] },
+        { "id": "q4", "q": "Which authentication package was used?", "answer": "s3.auth_package", "mode": "text", "placeholder": "e.g. Kerberos", "points": 5,
+          "hints": ["Field `AuthenticationPackageName`."] },
+        { "id": "q5", "q": "Did any account successfully log on from this IP?", "options": ["Yes, one account", "Yes, several accounts", "No"], "answer": 2, "points": 10,
+          "hints": ["Search 4624 with that IpAddress over All time."] },
+        { "id": "q6", "q": "What attack technique is this?", "options": ["Brute force (password guessing)", "Password spraying", "Pass-the-hash", "Kerberoasting"], "answer": 1, "points": 10 }
+      ],
+      "resolve": {
+        "classification": "TP",
+        "severity": ["Medium", "High"],
+        "escalate": null,
+        "notesMustMention": ["198.51.100.23", "spray"],
+        "explanation": "**True Positive: password spray, unsuccessful.** About one attempt per account across 37 usernames, 6 of which don't exist (SubStatus `0xC0000064`). That's the attacker testing a username list. No 4624 from the source. **MITRE T1110.003.**\n\nEscalation is a judgment call. With no successful logon, many SOCs close at L1 after blocking the IP. But JMP-01 was **compromised the day before** by brute force, so a strong analyst links the two, raises it to IR, and repeats the recommendation to remove internet-facing RDP. Either decision is accepted here if your note justifies it."
+      }
+    },
+    {
+      "id": "NSS-1103",
+      "title": "User added to Administrators",
+      "kind": "alert",
+      "priority": "P3",
+      "slaMinutes": 60,
+      "from": "Splunk alert",
+      "alert": {
+        "rule": "ACCOUNT - Member Added to Privileged Group",
+        "severity": "Medium",
+        "time": "2026-03-04 10:16 UTC",
+        "host": "DC01",
+        "summary": "A newly created account was added to a privileged group.",
+        "fields": { "EventCode": "4732", "TargetUserName": "Administrators" }
+      },
+      "brief": "New privileged accounts are a favourite attacker persistence trick (T1136 + T1098), and also routine IT work. Establish who, what, when, and whether it was approved. The **Change Calendar** is in your SOP binder.",
+      "questions": [
+        { "id": "q1", "q": "Which event ID shows the account being created?", "answer": "s4.eventcode_create", "mode": "number", "placeholder": "4xxx", "points": 5 },
+        { "id": "q2", "q": "Which account created it?", "answer": "s4.created_by", "mode": "text", "placeholder": "user", "points": 10,
+          "hints": ["In account management events, the actor is `SubjectUserName`."] },
+        { "id": "q3", "q": "Which group was it added to?", "answer": "s4.group", "mode": "text", "placeholder": "group name", "points": 10,
+          "hints": ["For 4732, the group is in `TargetUserName` and the new member is in `MemberName`."] },
+        { "id": "q4", "q": "Which change ticket authorizes it?", "answer": "s4.change_id", "mode": "text", "placeholder": "CHG-xxxx", "points": 15,
+          "hints": ["SOP Binder → Change Calendar. Match the account name, the person and the date."] }
+      ],
+      "resolve": {
+        "classification": "BTP",
+        "severity": "Low",
+        "escalate": false,
+        "notesMustMention": ["CHG-2291", "j.okafor"],
+        "explanation": "**Benign True Positive.** IT Support Lead j.okafor created `helpdesk_tmp` and added it to *Administrators* at 10:15 UTC on 4 March, exactly as described in approved change **CHG-2291**. Right person, right time, right scope.\n\n**Good follow-up:** CHG-2291 says the account must be removed by 11 March. Add a reminder or a detection that alerts if `helpdesk_tmp` still exists or logs on after that date. Temporary admin accounts that never get removed are how audits fail."
+      }
+    }
+  ],
+  "quiz": {
+    "minutes": 10,
+    "passPct": 70,
+    "questions": [
+      { "q": "A user at FIN-WS02 opens \\\\FS01\\finance. Where is the 4624 recorded?", "options": ["FIN-WS02", "FS01", "Both, always", "Only on the domain controller"], "answer": 1, "explain": "Logon events are written by the machine being logged on to." },
+      { "q": "Which LogonType means a successful RDP session?", "options": ["2", "3", "7", "10"], "answer": 3, "explain": "10 = RemoteInteractive." },
+      { "q": "With NLA enabled, failed RDP password guesses appear as...", "options": ["4625 LogonType 10", "4625 LogonType 3", "4771", "4648"], "answer": 1, "explain": "NLA authenticates over the network before the session exists." },
+      { "q": "SubStatus 0xC0000064 means...", "options": ["Wrong password", "Account locked", "User name does not exist", "Account disabled"], "answer": 2 },
+      { "q": "In a 4720 event, which field holds the person who created the account?", "options": ["TargetUserName", "SubjectUserName", "MemberName", "WorkstationName"], "answer": 1 },
+      { "q": "One IP, 40 accounts, one failure each, over 10 minutes. Most likely?", "options": ["Brute force", "Password spray", "Normal Monday morning", "Kerberoasting"], "answer": 1 },
+      { "q": "Which event shows a member added to Domain Admins (a global group)?", "options": ["4728", "4732", "4756", "4720"], "answer": 0 },
+      { "q": "Which event should almost never happen legitimately?", "options": ["4624", "4634", "1102 (Security log cleared)", "4769"], "answer": 2 },
+      { "q": "A brute force from the internet has 500 failures and then one 4624. What's the right priority?", "options": ["P4, it's mostly failures", "P3, monitor", "P1, likely compromise", "Close as FP"], "answer": 2 },
+      { "q": "Which Splunk search finds sources hitting many usernames?", "options": ["| stats count by TargetUserName", "| stats dc(TargetUserName) by IpAddress", "| table IpAddress", "| sort IpAddress"], "answer": 1 }
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "id": "w1d6",
+  "day": 6,
+  "title": "Write It Down, Wire It Up",
+  "subtitle": "MITRE ATT&CK, severity, escalation notes, and building real alerts",
+  "lesson": "lesson.md",
+  "intro": {
+    "npc": "dana",
+    "lines": [
+      "Big week. Three compromised hosts, one campaign, and you were on the right side of every BTP.",
+      "Today I need three things: the week mapped to ATT&CK for my report, a real detection so Word spawning shells never needs a human to spot it again, and a handover for the day shift.",
+      "Do this well and tomorrow you work a shift solo. Timed. No hints."
+    ]
+  },
+  "tickets": [
+    {
+      "id": "NSS-1501",
+      "title": "Map the week to MITRE ATT&CK",
+      "kind": "task",
+      "priority": "P4",
+      "slaMinutes": 120,
+      "from": "Dana Whitlock (SOC Manager)",
+      "brief": "For the weekly report, give the **sub-technique ID** (format `T1234.001`) for each behaviour. Use https://attack.mitre.org/ and today's lesson.",
+      "questions": [
+        { "id": "q1", "q": "RDP password guessing against JMP-01 (NSS-1101)", "answer": "k.attack_bruteforce", "mode": "text", "placeholder": "T####.###", "points": 5 },
+        { "id": "q2", "q": "One password tried against 37 accounts (NSS-1102)", "answer": "k.attack_spray", "mode": "text", "placeholder": "T####.###", "points": 5 },
+        { "id": "q3", "q": "Invoice_March_4471.docm delivered by email (NSS-1201)", "answer": "k.attack_attachment", "mode": "text", "placeholder": "T####.###", "points": 5 },
+        { "id": "q4", "q": "Hidden, encoded PowerShell download cradle", "answer": "k.attack_powershell", "mode": "text", "placeholder": "T####.###", "points": 5 },
+        { "id": "q5", "q": "Run key value OneDriveUpdate", "answer": "k.attack_runkey", "mode": "text", "placeholder": "T####.###", "points": 5 },
+        { "id": "q6", "q": "devsync.exe beaconing over HTTPS (NSS-1401)", "answer": "k.attack_web_c2", "mode": "text", "placeholder": "T####.###", "points": 5 },
+        { "id": "q7", "q": "TXT-record tunnelling from HR-WS03 (NSS-1402)", "answer": "k.attack_dns_c2", "mode": "text", "placeholder": "T####.###", "points": 5 },
+        { "id": "q8", "q": "Which ATT&CK **tactic** does the Run key belong to?", "options": ["Execution", "Persistence", "Discovery", "Exfiltration"], "answer": 1, "points": 5 },
+        { "id": "q9", "q": "On the Pyramid of Pain, which indicator is hardest for the attacker to change?", "options": ["Hash of updater.exe", "IP 203.0.113.140", "Domain cdn-sync.example", "TTP: Office app spawning a shell"], "answer": 3, "points": 5 }
+      ]
+    },
+    {
+      "id": "NSS-1502",
+      "title": "Detection: Office application spawning a shell",
+      "kind": "task",
+      "priority": "P3",
+      "slaMinutes": 90,
+      "from": "Dana Whitlock (SOC Manager)",
+      "brief": "Turn Thursday's lesson into a **behavioural** detection. It must catch Office applications (Word, Excel, PowerPoint, Outlook) starting command interpreters (cmd, powershell, wscript, cscript, mshta...) and nothing else in this week's data.\n\nSave it as an **Alert**, scheduled, with **Add to Triggered Alerts** as the action. See the lesson, section 6.",
+      "labCheck": {
+        "id": "d6-office-shell-alert",
+        "title": "Scheduled alert: NSS - Office Spawning Shell",
+        "instructions": "Save As → **Alert**, name exactly `NSS - Office Spawning Shell`, type *Scheduled* (any cron, e.g. `*/15 * * * *`), trigger when results > 0, action **Add to Triggered Alerts**. The grader checks the schedule and the action, re-runs your SPL over All time, and expects FIN-WS07 with 25 rows max.",
+        "points": 40
+      },
+      "questions": [
+        { "id": "q1", "q": "Which field holds the Office application in your search?", "options": ["Image", "ParentImage", "TargetFilename", "User"], "answer": 1, "points": 5 },
+        { "id": "q2", "q": "Why is this detection better than blocking 198.51.100.88?", "options": ["IPs are illegal to block", "It detects the behaviour, which survives the attacker changing infrastructure", "It's faster to type", "It has no false positives ever"], "answer": 1, "points": 5 }
+      ]
+    },
+    {
+      "id": "NSS-1503",
+      "title": "Shift handover to day shift",
+      "kind": "handover",
+      "priority": "P3",
+      "slaMinutes": 60,
+      "from": "Dana Whitlock (SOC Manager)",
+      "brief": "Write the handover note for the day shift (in the Resolve box). Day shift must be able to act without reading every ticket. Include:\n\n- **Open incidents** and the hosts involved (there are four compromised/suspect hosts this week)\n- The **shared C2 infrastructure** linking two of them\n- The **exposed service** that keeps getting attacked, and your recommendation\n- **Tuning** you'd suggest for the noisy benign alerts (svc_print, the scanner, backups)\n\nUse the escalation-note structure from the lesson. Defang IOCs.",
+      "resolve": {
+        "kind": "note",
+        "notesMustMention": ["FIN-WS07", "OPS-WS12", "FIN-WS03", "HR-WS03", "203.0.113[.]140|203.0.113.140", "JMP-01", "RDP|3389", "svc_print|PRN-SRV01"],
+        "minLength": 400,
+        "explanation": "A strong handover reads something like:\n\n> **OPEN INCIDENTS (escalated to IR):** FIN-WS07 (m.chen) maldoc → updater.exe, Run key; OPS-WS12 (t.larsen) devsync.exe beacon. **Both use C2 cdn-sync[.]example / 203.0.113[.]140**: one campaign. FIN-WS03 (p.novak) IE6-UA bot POSTing to 198.51.100[.]61/gate.php. HR-WS03 (s.haddad) DNS TXT tunnelling to cloudmetrics[.]example; possible payroll data loss.\n> **EXPOSURE:** JMP-01 accepts RDP (3389) from the internet: brute-forced Tue (a.ferreira compromised), sprayed Wed. Recommend VPN+MFA, close 3389 inbound.\n> **TUNING:** svc_print failures = stale cred on PRN-SRV01 after reset (IT to fix; suppress that pair). VULN-SCAN01 Sat 02:00 scan, suppress in window. BKP-01 nightly offsite, exclude to known destination only.\n> **WATCH:** helpdesk_tmp (CHG-2291) must be gone by 11 March."
+      }
+    }
+  ],
+  "quiz": {
+    "minutes": 10,
+    "passPct": 70,
+    "questions": [
+      { "q": "In ATT&CK, a 'tactic' is...", "options": ["A specific tool", "The attacker's goal at a step", "A malware family", "A CVE"], "answer": 1 },
+      { "q": "T1059.001 is...", "options": ["PowerShell", "Spearphishing link", "Registry Run keys", "Valid accounts"], "answer": 0 },
+      { "q": "On the Pyramid of Pain, the EASIEST indicator for an attacker to change is...", "options": ["TTPs", "Tools", "Domain names", "Hash values"], "answer": 3 },
+      { "q": "Severity is best described as...", "options": ["How fast we must act", "Impact × confidence", "Number of events", "Which analyst is on shift"], "answer": 1 },
+      { "q": "A failed spray with zero successes and no follow-on activity: typical L1 action?", "options": ["Wake the CISO", "Block source, document, close (or link to related incident)", "Ignore it", "Reimage all hosts"], "answer": 1 },
+      { "q": "Which of these belongs in an escalation note?", "options": ["'Looks bad, please check'", "UTC timeline, evidence, scope, ATT&CK IDs, recommended actions", "Live clickable malicious URLs", "Your guess stated as fact"], "answer": 1 },
+      { "q": "An IOA (indicator of attack) is...", "options": ["A file hash", "Behaviour in progress, e.g. Word spawning PowerShell", "A blocked IP", "A CVE number"], "answer": 1 },
+      { "q": "For a Splunk alert to show in Activity → Triggered Alerts, it needs...", "options": ["Nothing", "The 'Add to Triggered Alerts' action", "A dashboard", "A lookup"], "answer": 1 },
+      { "q": "Kill Chain stage where the implant talks back to the attacker:", "options": ["Delivery", "Installation", "Command & Control", "Reconnaissance"], "answer": 2 },
+      { "q": "Before enabling a new detection in production you should...", "options": ["Test it against normal historical data for false positives", "Enable it on all alerts at P1", "Email the vendor", "Delete old alerts"], "answer": 0 }
+    ]
+  }
+}

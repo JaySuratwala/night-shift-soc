@@ -1,0 +1,119 @@
+{
+  "id": "w1d4",
+  "day": 4,
+  "title": "Speak SPL",
+  "subtitle": "stats, eval, where, timechart, rex and lookups: searching like an analyst",
+  "lesson": "lesson.md",
+  "intro": {
+    "npc": "raf",
+    "lines": [
+      "Today's a workshop day. No more clicking the sidebar. You search.",
+      "First, the shift needs a standard 'failed logons by source' report. Every analyst should be able to run it in their sleep.",
+      "Then proxy logs. They're raw text, so you'll have to rex them yourself. Something in there is using a browser from 2001."
+    ]
+  },
+  "tickets": [
+    {
+      "id": "NSS-1301",
+      "title": "Build the shift's failed-logon report",
+      "kind": "task",
+      "priority": "P4",
+      "slaMinutes": 120,
+      "from": "Raf Okonkwo (Senior Analyst)",
+      "brief": "Every shift starts by checking who is failing to authenticate. Build the standard report, then answer a timing question with `timechart`.",
+      "labCheck": {
+        "id": "d4-failed-by-source",
+        "title": "Saved report: NSS - Failed Logons by Source",
+        "instructions": "Count **all** failed logons (4625) by source IP, sorted descending, with a `count` column. Save as a **Report** named `NSS - Failed Logons by Source`. The grader checks the top row and the column names.",
+        "points": 25
+      },
+      "questions": [
+        { "id": "q1", "q": "On 3 March 2026, which UTC hour (00-23) had the most failed logons?", "answer": "d4.peak_hour", "mode": "number", "placeholder": "HH", "points": 15,
+          "hints": ["Time range: 3 March only.", "`index=wineventlog EventCode=4625 | timechart span=1h count`, or `| eval hour=strftime(_time,\"%H\") | stats count by hour | sort - count`"] },
+        { "id": "q2", "q": "Which source IP has the most failed logons over the whole week?", "answer": "d4.top_failed_src", "mode": "ip", "placeholder": "x.x.x.x", "points": 10 },
+        { "id": "q3", "q": "Why is that source at the top, and is it an attack?", "options": ["It's the RDP brute force: attack", "It's PRN-SRV01 using svc_print's stale password: not an attack", "It's the vulnerability scanner: authorized", "It's the password spray: attack"], "answer": 1, "points": 10,
+          "hints": ["You met this IP on Day 1."] }
+      ]
+    },
+    {
+      "id": "NSS-1302",
+      "title": "Outdated browser beaconing through the proxy",
+      "kind": "alert",
+      "priority": "P2",
+      "slaMinutes": 45,
+      "from": "Threat Intel (Theo Brandt)",
+      "alert": {
+        "rule": "HUNT - Rare User Agent (manual hunt request)",
+        "severity": "Medium",
+        "time": "2026-03-05 17:00 UTC",
+        "host": "PROXY01",
+        "summary": "Theo: \"Intel says a commodity stealer is posting to /gate.php with an ancient IE user agent. Do we have it? Our proxy logs aren't parsed. You'll need rex.\"",
+        "fields": { "index": "proxy", "sourcetype": "nss:proxy" }
+      },
+      "brief": "Extract the **user agent** from the raw proxy log with `rex`, stack it (count by UA, look at the rare end), and pull the thread.\n\n```spl\nindex=proxy\n| rex \"\\\"(?<ua>[^\\\"]*)\\\"$\"\n| stats count dc(user) as users by ua\n| sort count\n```",
+      "questions": [
+        { "id": "q1", "q": "Which client IP is using the outdated Internet Explorer 6 user agent?", "answer": "s10.client_ip", "mode": "ip", "placeholder": "x.x.x.x", "points": 10,
+          "hints": ["Add a client field to your rex, or search the raw text: `index=proxy \"MSIE 6.0\"`"] },
+        { "id": "q2", "q": "Which proxy-authenticated user is that?", "answer": "s10.user", "mode": "text", "placeholder": "user", "points": 10 },
+        { "id": "q3", "q": "What URI path is it posting to?", "answer": "s10.uri_path", "mode": "text", "placeholder": "/...", "points": 10 },
+        { "id": "q4", "q": "How many requests did it make?", "answer": "s10.requests", "mode": "number", "placeholder": "a number", "points": 10 },
+        { "id": "q5", "q": "Requests arrive about every...", "options": ["10 seconds", "1 minute", "7 minutes", "1 hour"], "answer": 2, "points": 10,
+          "hints": ["`| sort _time | streamstats current=f last(_time) as prev | eval gap=_time-prev | stats avg(gap)`"] }
+      ],
+      "resolve": {
+        "classification": "TP",
+        "severity": ["Medium", "High"],
+        "escalate": true,
+        "notesMustMention": ["10.20.1.53|FIN-WS03", "gate.php", "198.51.100.61"],
+        "explanation": "**True Positive.** FIN-WS03 (p.novak) has been POSTing to `http://198.51.100.61/gate.php` every ~7 minutes since 11:02 with a fake IE6 user agent: a classic infostealer/bot check-in. No legitimate 2026 software identifies as MSIE 6 on Windows XP. **MITRE T1071.001 (Web Protocols)**.\n\n**Escalate:** a second compromised Finance host on the same day as FIN-WS07 suggests a campaign. Recommend isolating FIN-WS03, blocking 198.51.100.61, resetting p.novak's credentials, and searching Sysmon on FIN-WS03 for the process making these connections."
+      }
+    },
+    {
+      "id": "NSS-1303",
+      "title": "Who sends the most data out?",
+      "kind": "alert",
+      "priority": "P3",
+      "slaMinutes": 60,
+      "from": "Splunk alert",
+      "alert": {
+        "rule": "NETWORK - High Outbound Volume",
+        "severity": "Medium",
+        "time": "2026-03-02 02:00 UTC",
+        "host": "fw01",
+        "summary": "An internal host exceeded 10 GB outbound in 1 hour. Fires nightly.",
+        "fields": { "sourcetype": "nss:firewall" }
+      },
+      "brief": "Large outbound transfers can be exfiltration, or backups. Find the top talker and enrich it with the asset lookup before you decide.",
+      "questions": [
+        { "id": "q1", "q": "Which source IP sent the most bytes out over the week (sum of bytes_out)?", "answer": "d4.top_talker_ip", "mode": "ip", "placeholder": "x.x.x.x", "points": 10,
+          "hints": ["`index=network sourcetype=nss:firewall | stats sum(bytes_out) as out by src | sort - out`"] },
+        { "id": "q2", "q": "What is that host's name?", "answer": "d4.top_talker_host", "mode": "text", "placeholder": "HOST", "points": 10,
+          "hints": ["`| lookup nss_assets ip as src OUTPUT host role owner`"] },
+        { "id": "q3", "q": "At what time of day does it transfer?", "options": ["Business hours, random", "Around 01:00-02:00 UTC every night", "Only at weekends", "Constantly"], "answer": 1, "points": 10 }
+      ],
+      "resolve": {
+        "classification": "BTP",
+        "severity": "Low",
+        "escalate": false,
+        "notesMustMention": ["BKP-01|10.10.4.10", "backup"],
+        "explanation": "**Benign True Positive.** The top talker is **BKP-01**, the backup appliance, replicating offsite every night at 01:00-02:00 UTC. The lookup says so, and the regular schedule matches. Recommend tuning the rule to exclude BKP-01 **to its known destination only**, so a change in destination would still alert. Attackers love to hide exfiltration inside 'backup' traffic."
+      }
+    }
+  ],
+  "quiz": {
+    "minutes": 10,
+    "passPct": 70,
+    "questions": [
+      { "q": "Which command creates a new field from a calculation?", "options": ["stats", "eval", "table", "rex"], "answer": 1 },
+      { "q": "`| stats count by host | where count > 100` vs `| search count>100`: what does `where` add?", "options": ["Nothing, they're identical", "Expression support (math, functions, comparisons between fields)", "It's faster on raw events", "It searches all indexes"], "answer": 1 },
+      { "q": "In rex, `(?<ua>[^\"]*)` means...", "options": ["Delete the ua field", "Capture everything up to a double quote into field ua", "Match the literal text ua", "Lookup ua in a table"], "answer": 1 },
+      { "q": "Which gives a count per hour ready for a chart?", "options": ["| stats count by hour", "| timechart span=1h count", "| table _time", "| top hour"], "answer": 1 },
+      { "q": "What does stacking (frequency analysis) rely on?", "options": ["Malware is usually the most common thing", "Rare values deserve attention", "All rare things are malicious", "Only works on DNS"], "answer": 1 },
+      { "q": "Why filter (index=, sourcetype=, field=) before the first pipe?", "options": ["Required syntax", "It's much faster: less data leaves the indexers", "It changes the results", "Pipes don't support filters"], "answer": 1 },
+      { "q": "`| lookup nss_assets ip as src OUTPUT host role` does what?", "options": ["Deletes events without an asset", "Adds host and role from the lookup where its ip equals your src", "Renames src to ip", "Creates a new lookup"], "answer": 1 },
+      { "q": "Which finds the first and last time each IP was seen?", "options": ["| stats min(_time) max(_time) by IpAddress", "| sort _time", "| dedup IpAddress", "| head 1"], "answer": 0 },
+      { "q": "A report you want to rerun by hand each shift should be saved as...", "options": ["An Alert", "A Report", "A Lookup", "A Dashboard panel only"], "answer": 1 },
+      { "q": "Tuning a noisy 'high outbound' rule for the backup server, the safest exclusion is...", "options": ["Disable the rule", "Exclude all traffic from the backup server", "Exclude the backup server only to its known destination", "Raise the threshold to 1 TB"], "answer": 2 }
+    ]
+  }
+}
